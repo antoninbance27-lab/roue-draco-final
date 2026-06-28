@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Roue Standalone — Code des Pirates</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎡</text></svg>">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="modes-nav.css">
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            grid-template: none;
+        }
+        #standalone-app {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+            z-index: 1;
+            padding: 20px;
+        }
+        #sync-status {
+            font-size: 12px;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        #sync-status .dot {
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            background: var(--danger);
+        }
+        #sync-status.connected .dot { background: var(--success); }
+        #standalone-mode-label {
+            font-size: 14px;
+            font-weight: 700;
+            color: var(--accent-light);
+            letter-spacing: 0.08em;
+        }
+        #standalone-result {
+            text-align: center;
+            min-height: 48px;
+            color: var(--text-secondary);
+        }
+    </style>
+</head>
+<body>
+    <div id="standalone-app">
+        <div id="sync-status"><span class="dot"></span> Sync en attente…</div>
+        <div id="standalone-mode-label">Mode —</div>
+        <div class="roue-wrapper">
+            <div class="pointeur" aria-hidden="true"></div>
+            <canvas id="roue-standalone" width="550" height="550" role="img" aria-label="Roue synchronisée"></canvas>
+        </div>
+        <p id="standalone-result">En attente d'un spin depuis le site principal…</p>
+    </div>
+
+    <script type="module">
+        import { dessinerRoue } from './src/roue.js';
+        import PiratesSync from './src/pirates-sync.js';
+        import { loadLibrary, saveLibrary, loadCitations, saveCitations } from './src/storage.js';
+
+        const statusEl = document.getElementById('sync-status');
+        const modeLabel = document.getElementById('standalone-mode-label');
+        const resultEl = document.getElementById('standalone-result');
+        let lastSlots = [{ titre: 'En attente…', auteur: 'Sync', couleurFond: '#26262e' }];
+
+        function setConnected(ok) {
+            statusEl.classList.toggle('connected', ok);
+            statusEl.innerHTML = `<span class="dot"></span> ${ok ? 'Sync connecté' : 'Sync en attente…'}`;
+        }
+
+        function renderWheel(slots) {
+            if (slots && slots.length) lastSlots = slots;
+            dessinerRoue(lastSlots, 'roue-standalone');
+        }
+
+        renderWheel(lastSlots);
+        PiratesSync.init('wheel');
+        setConnected(true);
+
+        PiratesSync.on('WHEEL_SPIN', (data) => {
+            modeLabel.textContent = `Mode ${(data.mode || '').toUpperCase()}`;
+            resultEl.textContent = 'La roue tourne…';
+        });
+
+        PiratesSync.on('WHEEL_RESULT', (data) => {
+            const slot = {
+                titre: `${data.emoji || ''} ${data.titre || '?'}`,
+                auteur: data.grade === 'L' ? 'LÉGENDE' : data.grade === 'N' ? 'NAVET' : 'Résultat',
+                couleurFond: '#9147ff',
+            };
+            renderWheel([slot]);
+            resultEl.textContent = `${data.emoji || ''} ${data.titre || ''} — ${data.duration ? data.duration + ' min' : ''}`;
+        });
+
+        PiratesSync.on('LIBRARY_SYNC', (data) => {
+            if (data.library) {
+                saveLibrary(data.library);
+                resultEl.textContent = `Bibliothèque sync (${data.library.length} films visionnés)`;
+            }
+        });
+
+        PiratesSync.on('CITATIONS_SYNC', (data) => {
+            if (data.citations) saveCitations(data.citations);
+        });
+
+        PiratesSync.on('FILM_WATCHED', (data) => {
+            const lib = loadLibrary();
+            if (!lib.some(e => e.emoji === data.emoji)) {
+                lib.push({ emoji: data.emoji, titre: data.titre, date: data.date });
+                saveLibrary(lib);
+            }
+            resultEl.textContent = `Visionné : ${data.titre}`;
+        });
+
+        PiratesSync.on('VOTE_CAST', (data) => {
+            resultEl.textContent = `Vote : ${data.pseudo} → ${data.emoji}`;
+        });
+
+        PiratesSync.on('DECRET_ACTIVATED', (data) => {
+            resultEl.textContent = `Décret : ${data.decret} (${data.pseudo || ''})`;
+        });
+
+        // Sync initial library state
+        PiratesSync.syncLibrary(loadLibrary());
+        PiratesSync.syncCitations(loadCitations());
+    </script>
+</body>
+</html>

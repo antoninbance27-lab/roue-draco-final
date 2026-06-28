@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>La Roue de la Communauté</title>
+    <meta name="description" content="La roue de la communauté — les viewers proposent des films via !vote">
+    <meta property="og:title" content="Le Code des Pirates — La Roue de la Communauté">
+    <meta property="og:description" content="La roue de la communauté DogadPrime — les viewers proposent des films via !vote">
+    <meta property="og:type" content="website">
+    <meta name="theme-color" content="#9147ff">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎡</text></svg>">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="modes-nav.css">
+</head>
+<body>
+
+    <!-- ===== FOND ANIMÉ ===== -->
+    <canvas id="bg-canvas" aria-hidden="true"></canvas>
+    <div id="bg-grid" aria-hidden="true"></div>
+
+    <!-- ===== OVERLAY VERROU ===== -->
+    <div id="overlay-verrou" role="dialog" aria-modal="true" aria-labelledby="titre-verrou">
+        <div class="boite-login">
+            <h2 id="titre-verrou">Accès Streamer</h2>
+            <label for="pass-input" class="sr-only">Code secret</label>
+            <input 
+                type="password" 
+                id="pass-input" 
+                placeholder="Entrez le code secret"
+                autocomplete="current-password"
+                aria-label="Code d'accès streamer"
+            >
+            <button onclick="verifierCode()" type="button">Entrer</button>
+        </div>
+    </div>
+
+    <!-- ===== SIDEBAR LISTE ===== -->
+    <aside 
+        id="sidebar-liste" 
+        class="sidebar-cache" 
+        role="complementary" 
+        aria-label="Gestion de la liste"
+        aria-hidden="true"
+    >
+        <div class="sidebar-header">
+            <h2 id="titre-sidebar">Liste Films</h2>
+            <button 
+                id="btn-fermer-sidebar" 
+                type="button"
+                aria-label="Fermer le panneau"
+                title="Fermer"
+            >×</button>
+        </div>
+        
+        <div class="ajout-manuel" role="group" aria-label="Ajouter un film manuellement">
+            <label for="input-ajout-film" class="sr-only">Titre du film</label>
+            <input 
+                type="text" 
+                id="input-ajout-film" 
+                placeholder="Titre du film..."
+                aria-label="Titre du film à ajouter"
+            >
+            <button id="btn-ajout-manuel" type="button">Ajouter</button>
+        </div>
+
+        <ul id="liste-html-sidebar" aria-label="Films dans la liste" aria-live="polite"></ul>
+    </aside>
+
+    <!-- ===== HEADER ===== -->
+    <header>
+        <h1>
+            Le Code des Pirates
+            <button 
+                id="aide-bulle" 
+                onclick="toggleAide()" 
+                type="button"
+                aria-label="Ouvrir l'aide &mdash; Comment &ccedil;a marche ?"
+                aria-haspopup="dialog"
+                title="Comment &ccedil;a marche ?"
+            >?</button>
+        </h1>
+        <nav id="mode-nav" aria-label="Modes de jeu"></nav>
+    </header>
+
+    <!-- ===== PANEL DROITE — CONTRÔLES ===== -->
+    <aside id="controles-vitesse" role="complementary" aria-label="Panneau de contrôle">
+
+        <!-- Bloc inscriptions -->
+        <div id="gestion-inscriptions" class="commu-only-block" role="group" aria-label="Gestion des votes">
+            <div 
+                id="etat-voyant" 
+                role="status"
+                aria-label="Votes fermés"
+                aria-live="polite"
+            ></div>
+            <div id="etat-texte" aria-live="assertive">Votes Fermés</div>
+            <button 
+                id="btn-toggle-inscriptions" 
+                class="btn-commande" 
+                type="button"
+                aria-pressed="false"
+            >OUVRIR LA ROUE</button>
+        </div>
+
+        <!-- Compte à rebours -->
+        <div id="bloc-timer" class="bloc-timer commu-only-block" role="group" aria-label="Compte à rebours des votes">
+            <div class="timer-header">
+                <span class="label-section" style="margin:0;">Durée des votes</span>
+                <span id="timer-display" class="timer-display" aria-live="polite">05:00</span>
+            </div>
+            <div class="timer-barre-track" role="presentation">
+                <div id="timer-barre-fill" class="timer-barre-fill"></div>
+            </div>
+            <div class="timer-reglage">
+                <label for="timer-duree" class="sr-only">Durée en minutes</label>
+                <input type="range" id="timer-duree" class="barre-reglage" min="1" max="15" value="5"
+                    aria-label="Durée du timer en minutes"
+                    aria-valuemin="1" aria-valuemax="15" aria-valuenow="5">
+                <span id="timer-duree-label" class="timer-duree-label">5 min</span>
+            </div>
+        </div>
+
+        <!-- Réglages roue (tous les modes) -->
+        <div class="reglage-container wheel-controls-block" role="group" aria-label="Réglages de la roue">
+            <label for="vitesse-roue">
+                Vitesse Roue : <span id="affichage-vitesse">40</span>s
+            </label>
+            <input 
+                type="range" 
+                id="vitesse-roue" 
+                class="barre-reglage" 
+                min="10" max="60" value="40"
+                aria-label="Vitesse de rotation en secondes"
+                aria-valuemin="10"
+                aria-valuemax="60"
+                aria-valuenow="40"
+                aria-valuetext="40 secondes"
+            >
+            <label for="volume-roue" style="margin-top:10px;">
+                Volume Roue : <span id="affichage-volume-roue">40</span>%
+            </label>
+            <input 
+                type="range" 
+                id="volume-roue" 
+                class="barre-reglage" 
+                min="0" max="100" value="40"
+                aria-label="Volume son de la roue"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="40"
+                aria-valuetext="40 pourcent"
+            >
+        </div>
+
+        <!-- Mode vote -->
+        <div class="commu-only-block" role="group" aria-labelledby="label-mode-vote">
+            <p id="label-mode-vote" class="label-section">Autorisation de Vote</p>
+            <div class="mode-vote-btns">
+                <button id="btn-mode-all" type="button" aria-pressed="true">Tout le monde</button>
+                <button id="btn-mode-sub" type="button" aria-pressed="false">Subs Only</button>
+                <button id="btn-mode-modo" type="button" aria-pressed="false">Modos Only</button>
+            </div>
+        </div>
+
+        <!-- Lecteur musique -->
+        <section id="mini-lecteur" aria-label="Lecteur musique de fond">
+            <p class="label-section">Musique de fond</p>
+
+            <div class="lecteur-track-info">
+                <div id="lecteur-disc" class="lecteur-disc" aria-hidden="true">
+                    <div class="disc-inner"></div>
+                </div>
+                <div class="lecteur-meta">
+                    <div class="lecteur-titre-wrapper">
+                        <span id="lecteur-nom-titre" class="lecteur-titre">—</span>
+                    </div>
+                    <span id="lecteur-index" class="lecteur-index">1 / 3</span>
+                </div>
+            </div>
+
+            <!-- Waveform visualizer -->
+            <div class="lecteur-waveform" id="lecteur-waveform" aria-hidden="true">
+                <div class="wave-bar" style="--dur:0.55s; height:35%"></div>
+                <div class="wave-bar" style="--dur:0.72s; height:65%"></div>
+                <div class="wave-bar" style="--dur:0.48s; height:80%"></div>
+                <div class="wave-bar" style="--dur:0.63s; height:45%"></div>
+                <div class="wave-bar" style="--dur:0.80s; height:90%"></div>
+                <div class="wave-bar" style="--dur:0.41s; height:55%"></div>
+                <div class="wave-bar" style="--dur:0.67s; height:70%"></div>
+                <div class="wave-bar" style="--dur:0.55s; height:40%"></div>
+                <div class="wave-bar" style="--dur:0.73s; height:85%"></div>
+                <div class="wave-bar" style="--dur:0.44s; height:60%"></div>
+                <div class="wave-bar" style="--dur:0.60s; height:75%"></div>
+                <div class="wave-bar" style="--dur:0.50s; height:50%"></div>
+                <div class="wave-bar" style="--dur:0.78s; height:95%"></div>
+                <div class="wave-bar" style="--dur:0.42s; height:40%"></div>
+                <div class="wave-bar" style="--dur:0.65s; height:70%"></div>
+                <div class="wave-bar" style="--dur:0.55s; height:30%"></div>
+            </div>
+
+            <div class="lecteur-barre-wrapper" role="group" aria-label="Progression de la piste">
+                <span id="temps-actuel" class="lecteur-temps" aria-live="off">00:00</span>
+                <div class="lecteur-progress-track" role="presentation">
+                    <div id="progress-fill" class="lecteur-progress-fill">
+                        <div class="lecteur-progress-thumb"></div>
+                    </div>
+                    <label for="barre-progression" class="sr-only">Position dans la piste</label>
+                    <input 
+                        type="range" 
+                        id="barre-progression" 
+                        class="lecteur-range" 
+                        min="0" max="100" value="0"
+                        aria-label="Avancer/reculer dans la piste"
+                    >
+                </div>
+                <span id="temps-total" class="lecteur-temps">--:--</span>
+            </div>
+
+            <div class="lecteur-controls-row">
+                <div class="lecteur-controls">
+                    <button id="btn-prev" class="lecteur-btn lecteur-btn-side" type="button" aria-label="Piste précédente">⏮</button>
+                    <button 
+                        id="btn-play" 
+                        class="lecteur-btn lecteur-btn-main" 
+                        type="button" 
+                        aria-label="Lecture / Pause"
+                        aria-pressed="false"
+                    >▶</button>
+                    <button id="btn-next" class="lecteur-btn lecteur-btn-side" type="button" aria-label="Piste suivante">⏭</button>
+                </div>
+                <div class="lecteur-volume-row">
+                    <span class="lecteur-vol-icon" aria-hidden="true">🔈</span>
+                    <label for="volume-playlist" class="sr-only">Volume de la musique</label>
+                    <input 
+                        type="range" 
+                        id="volume-playlist" 
+                        class="barre-reglage lecteur-vol-barre" 
+                        min="0" max="100" value="15"
+                        aria-label="Volume musique"
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                        aria-valuenow="15"
+                    >
+                    <span class="lecteur-vol-icon" aria-hidden="true">🔊</span>
+                </div>
+            </div>
+
+            <!-- Playlist mini-list (remplie par JS) -->
+            <div class="lecteur-playlist" id="lecteur-playlist" role="list" aria-label="Playlist"></div>
+
+        </section>
+
+        <!-- Boutons vider les roues -->
+        <div class="zone-vider-roues commu-only-block" role="group" aria-label="Vider les roues">
+            <button id="btn-vider-r1" class="btn-vider btn-vider-1" type="button">
+                <span aria-hidden="true">🗑</span> VIDER R1
+            </button>
+            <button id="btn-vider-r2" class="btn-vider btn-vider-2" type="button">
+                <span aria-hidden="true">🗑</span> VIDER R2
+            </button>
+            <button id="btn-reset-all" class="btn-vider btn-reset-all" type="button">
+                <span aria-hidden="true">⚠</span> TOUT RESET
+            </button>
+        </div>
+
+    </aside>
+
+    <!-- ===== PANEL GAUCHE — LOGS ===== -->
+    <aside id="logs-container" role="complementary" aria-label="Activité du chat">
+
+        <div id="wrapper-compteur" role="group" aria-label="Compteur de votants">
+            <div class="compteur-card">
+                <span class="compteur-label">Compteur Votants</span>
+                <span 
+                    id="compteur-votes" 
+                    aria-live="polite" 
+                    aria-label="Nombre de votants : 0"
+                >0</span>
+            </div>
+        </div>
+
+        <h3>Dernières Propositions</h3>
+        <div 
+            id="logs-liste" 
+            role="log" 
+            aria-label="Flux des propositions du chat"
+            aria-live="polite"
+            aria-relevant="additions"
+        >
+            <div class="log-vide">En attente de messages...</div>
+        </div>
+
+        <div id="top-votes-wrapper" hidden aria-label="Top films les plus votés">
+            <h3>Top Films</h3>
+            <div id="top-votes-liste" role="list"></div>
+        </div>
+    </aside>
+
+    <!-- ===== MODE COMMU (existant) ===== -->
+    <div class="mode-view mode-view-active" data-mode="commu" id="view-commu">
+    <main id="app" aria-label="Roues de tirage au sort">
+
+        <div class="colonne">
+            <section class="roue-container" aria-labelledby="titre-roue1">
+                <div class="roue-header">
+                    <h2 id="titre-roue1">Roue Principale</h2>
+                </div>
+                <div class="roue-wrapper">
+                    <div class="pointeur" aria-hidden="true"></div>
+                    <canvas 
+                        id="roue1" 
+                        width="550" 
+                        height="550" 
+                        style="cursor:pointer;"
+                        role="img"
+                        aria-label="Roue principale — cliquer pour tourner"
+                        tabindex="0"
+                    ></canvas>
+                </div>
+                <div class="actions-secondaires">
+                    <button id="btn-voir-liste1" class="btn-petit" type="button">✏️ Gérer la liste</button>
+                    <button id="btn-melanger1" class="btn-petit" type="button">🔀 Mélanger</button>
+                </div>
+            </section>
+        </div>
+
+        <div class="colonne">
+            <section class="roue-container" aria-labelledby="titre-roue2">
+                <div class="roue-header">
+                    <h2 id="titre-roue2">Roue Finale</h2>
+                </div>
+                <div class="roue-wrapper">
+                    <div class="pointeur" aria-hidden="true"></div>
+                    <canvas 
+                        id="roue2" 
+                        width="550" 
+                        height="550" 
+                        style="cursor:pointer;"
+                        role="img"
+                        aria-label="Roue finale — cliquer pour tourner"
+                        tabindex="0"
+                    ></canvas>
+                </div>
+                <div class="actions-secondaires">
+                    <button id="btn-voir-liste2" class="btn-petit" type="button">✏️ Gérer la liste</button>
+                    <button id="btn-melanger2" class="btn-petit" type="button">🔀 Mélanger</button>
+                </div>
+
+            </section>
+        </div>
+
+    </main>
+
+        <!-- ===== PANNEAU DÉCRETS (test / déclenchement manuel) ===== -->
+        <section id="decrets-panel" class="decrets-panel zone-admin" aria-label="Décrets à effet sur la roue">
+            <details>
+                <summary>⚡ Décrets — effets sur la roue (test)</summary>
+                <p class="mode-info">Déclenche un décret manuellement. En live, ils arriveront aussi du site principal.</p>
+                <div id="decrets-boutons" class="decrets-boutons"></div>
+            </details>
+        </section>
+    </div>
+
+    <!-- ===== MODE LÉGENDE ===== -->
+    <div class="mode-view" data-mode="legende" id="view-legende">
+        <main class="app-layout" aria-label="Mode Légende">
+            <div class="colonne">
+                <section class="roue-container" aria-labelledby="titre-legende1">
+                    <div class="roue-header">
+                        <h2 id="titre-legende1">Roue Légendes</h2>
+                        <p id="legende-info" class="mode-info">Chargement…</p>
+                    </div>
+                    <div class="roue-wrapper">
+                        <div class="pointeur" aria-hidden="true"></div>
+                        <canvas id="roue-legende" width="550" height="550" style="cursor:pointer;" role="img" aria-label="Roue Légendes" tabindex="0"></canvas>
+                    </div>
+                    <div class="actions-secondaires">
+                        <button id="btn-legende-refresh" class="btn-petit" type="button">🔄 Actualiser</button>
+                        <button id="btn-legende-reset-verrou" class="btn-petit" type="button">🔓 Réinit. verrou</button>
+                    </div>
+                </section>
+            </div>
+            
+            <div class="colonne">
+                <section class="roue-container" aria-labelledby="titre-legende2">
+                    <div class="roue-header">
+                        <h2 id="titre-legende2">Roue Finale</h2>
+                    </div>
+                    <div class="roue-wrapper">
+                        <div class="pointeur" aria-hidden="true"></div>
+                        <canvas id="roue-legende-finale" width="550" height="550" style="cursor:pointer;" role="img" aria-label="Roue finale légendes" tabindex="0"></canvas>
+                    </div>
+                    <div class="actions-secondaires">
+                        <ul id="legende-finale-list" style="display:none;"></ul>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <!-- ===== MODE GENRES ===== -->
+    <div class="mode-view" data-mode="genres" id="view-genres">
+        <main class="app-layout" aria-label="Mode Genres">
+            <div class="colonne">
+                <section class="roue-container" aria-labelledby="titre-genres">
+                    <div class="roue-header">
+                        <div id="genres-phase-banner" class="genres-phase-banner" data-phase="genre">
+                            <span id="genres-phase-label" class="genres-phase-label">Étape 1</span>
+                            <span id="genres-phase-text" class="genres-phase-text">Tirez un genre !</span>
+                        </div>
+                        <h2 id="genres-roue-titre">Roue des Genres</h2>
+                        <p id="genres-info" class="mode-info"></p>
+                        <div class="genres-subfilters" role="group" aria-label="Sous-filtres">
+                            <div class="subfilter-group" role="group" aria-label="Durée">
+                                <span class="subfilter-label">Durée</span>
+                                <button type="button" class="subfilter-btn active" data-filter="duration" data-value="all">Toutes</button>
+                                <button type="button" class="subfilter-btn" data-filter="duration" data-value="short">&lt; 2h</button>
+                                <button type="button" class="subfilter-btn" data-filter="duration" data-value="long">≥ 2h</button>
+                            </div>
+                            <div class="subfilter-group" role="group" aria-label="Saga">
+                                <span class="subfilter-label">Saga</span>
+                                <button type="button" class="subfilter-btn active" data-filter="saga" data-value="all">Tous</button>
+                                <button type="button" class="subfilter-btn" data-filter="saga" data-value="saga">Saga</button>
+                                <button type="button" class="subfilter-btn" data-filter="saga" data-value="solo">Solo</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="roue-wrapper genres-roue-wrapper">
+                        <div class="pointeur" aria-hidden="true"></div>
+                        <canvas id="roue-genres" width="550" height="550" style="cursor:pointer;" role="img" aria-label="Roue Genres" tabindex="0"></canvas>
+                    </div>
+                    <div class="actions-secondaires">
+                        <button id="btn-genres-reset" class="btn-petit" type="button" hidden>🔄 Nouveau tirage</button>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <!-- ===== ANNONCE GENRE GAGNANT ===== -->
+    <div id="overlay-genre-reveal" class="overlay-cache" role="dialog" aria-modal="true" aria-labelledby="genre-reveal-titre">
+        <div class="gagnant-card genres-reveal-card">
+            <div class="gagnant-header">
+                <span class="confetti-icon" aria-hidden="true"></span>
+                <h2>LE GENRE EST…</h2>
+            </div>
+            <div class="genres-reveal-body">
+                <h1 id="genre-reveal-titre">Action</h1>
+                <p id="genre-reveal-meta">Préparez-vous — la roue des films arrive…</p>
+            </div>
+            <div class="gagnant-actions">
+                <button id="btn-genre-reveal-close" class="btn-action btn-final" type="button">CONTINUER</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== MODE CLASSIQUE ===== -->
+    <div class="mode-view" data-mode="classique" id="view-classique">
+        <main class="app-layout" aria-label="Mode Classique">
+            <div class="colonne">
+                <section class="roue-container" aria-labelledby="titre-classique">
+                    <div class="roue-header">
+                        <h2 id="titre-classique">Roue Classique</h2>
+                        <p id="classique-info" class="mode-info">Chargement…</p>
+                    </div>
+                    <div class="roue-wrapper">
+                        <div class="pointeur" aria-hidden="true"></div>
+                        <canvas id="roue-classique" width="550" height="550" style="cursor:pointer;" role="img" aria-label="Roue Classique" tabindex="0"></canvas>
+                    </div>
+                    <div class="actions-secondaires">
+                        <button id="btn-classique-refresh" class="btn-petit" type="button">🔄 Actualiser</button>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <!-- ===== VUE MODE MODO ===== -->
+    <div class="mode-view" data-mode="modo" id="view-modo">
+        <main class="app-layout" aria-label="Mode Modo">
+            <div class="colonne">
+                <section class="roue-container" aria-labelledby="titre-modo">
+                    <div class="roue-header">
+                        <h2 id="titre-modo">Roue des Modos</h2>
+                        <p id="modo-info" class="mode-info">Chargement…</p>
+                    </div>
+                    <div class="roue-wrapper">
+                        <div class="pointeur" aria-hidden="true"></div>
+                        <canvas id="roue-modo" width="550" height="550" style="cursor:pointer;" role="img" aria-label="Roue Modos" tabindex="0"></canvas>
+                    </div>
+                    <div class="actions-secondaires">
+                        <button id="btn-modo-refresh" class="btn-petit" type="button">🔄 Actualiser</button>
+                        <button id="btn-modo-reset-verrou" class="btn-petit" type="button">🔓 Réinit. verrou</button>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <!-- ===== VUE MODE MON CHOIX ===== -->
+    <div class="mode-view" data-mode="monchoix" id="view-monchoix">
+        <main class="app-layout" aria-label="Mode Mon Choix">
+            <div class="colonne">
+                <section class="roue-container" aria-labelledby="titre-monchoix">
+                    <div class="roue-header">
+                        <h2 id="titre-monchoix">Mon Choix</h2>
+                        <p class="mode-info">Sélectionne jusqu'à 20 films, puis tourne la roue. <strong id="monchoix-counter">0 / 20</strong></p>
+                    </div>
+                    <div class="roue-wrapper">
+                        <div class="pointeur" aria-hidden="true"></div>
+                        <canvas id="roue-monchoix" width="550" height="550" style="cursor:pointer;" role="img" aria-label="Roue Mon Choix" tabindex="0"></canvas>
+                    </div>
+                    <div class="actions-secondaires">
+                        <button id="monchoix-clear" class="btn-petit" type="button">🗑️ Tout vider</button>
+                    </div>
+                </section>
+                <section class="monchoix-panel" aria-label="Sélection des films">
+                    <label for="monchoix-search" class="label-section">Rechercher un film (nom ou emoji)</label>
+                    <input type="search" id="monchoix-search" placeholder="Ex : Matrix ou 🤖" autocomplete="off">
+                    <div class="monchoix-cols">
+                        <div>
+                            <span class="label-section">Résultats</span>
+                            <ul id="monchoix-results" class="monchoix-list"></ul>
+                        </div>
+                        <div>
+                            <span class="label-section">Sélection</span>
+                            <ul id="monchoix-selected" class="monchoix-list"></ul>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <!-- ===== VUE MODE NAVETS ===== -->
+    <div class="mode-view" data-mode="navet" id="view-navet">
+        <main class="app-layout" aria-label="Mode Navets">
+            <div class="colonne">
+                <section class="roue-container" aria-labelledby="titre-navet">
+                    <div class="roue-header">
+                        <h2 id="titre-navet">Roue des Navets 💩</h2>
+                        <p id="navet-info" class="mode-info">Chargement…</p>
+                    </div>
+                    <div class="roue-wrapper">
+                        <div class="pointeur" aria-hidden="true"></div>
+                        <canvas id="roue-navet" width="550" height="550" style="cursor:pointer;" role="img" aria-label="Roue Navets" tabindex="0"></canvas>
+                    </div>
+                    <div class="actions-secondaires">
+                        <button id="btn-navet-refresh" class="btn-petit" type="button">🔄 Actualiser</button>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <!-- ===== MODALE RÉSULTAT MODES ===== -->
+    <div id="overlay-mode-result" class="overlay-cache" role="dialog" aria-modal="true" aria-labelledby="mode-result-titre">
+        <div class="gagnant-card mode-result-card">
+            <div class="gagnant-header">
+                <span class="confetti-icon" aria-hidden="true"></span>
+                <h2 id="mode-result-header">LE FILM EST…</h2>
+            </div>
+            <div class="genres-reveal-body mode-result-body">
+                <h1 id="mode-result-titre">Film</h1>
+                <p id="mode-result-meta"></p>
+            </div>
+            <div class="gagnant-actions mode-result-actions">
+                <button id="btn-mode-watched" class="btn-action btn-final" type="button">Visionné</button>
+                <button id="btn-mode-add-finale" class="btn-action btn-final" type="button">Ajouter à la finale</button>
+                <button id="btn-mode-result-close" class="btn-action btn-close" type="button">Fermer</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== MODALE GAGNANT ===== -->
+    <div 
+        id="overlay-gagnant" 
+        class="overlay-cache" 
+        role="dialog" 
+        aria-modal="true" 
+        aria-labelledby="titre-gagnant"
+        aria-describedby="auteur-gagnant"
+    >
+        <div id="modal-gagnant-content" class="gagnant-card">
+            <div class="gagnant-header">
+                <span class="confetti-icon" aria-hidden="true"></span>
+                <h2>LE GAGNANT EST...</h2>
+            </div>
+
+            <div class="gagnant-body">
+                <img 
+                    id="affiche-gagnant" 
+                    src="" 
+                    alt="" 
+                    class="poster-gagnant"
+                >
+                <div class="infos-gagnant">
+                    <h1 id="titre-gagnant">TITRE DU FILM</h1>
+                    <p id="auteur-gagnant">proposé par <span>Streamer</span></p>
+                </div>
+            </div>
+
+            <div class="gagnant-actions">
+                <button onclick="retirerFilm()" class="btn-action btn-skip" type="button">
+                    <span aria-hidden="true"></span> RETIRER
+                </button>
+                <button id="btn-vers-finaliste" onclick="mettreEnFinaliste()" class="btn-action btn-final" type="button">
+                    <span aria-hidden="true"></span> EN FINAL
+                </button>
+                <button onclick="fermerModale()" class="btn-action btn-close" type="button" aria-label="Fermer la modale gagnant">
+                    <span aria-hidden="true">✕</span> FERMER
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== MODALE AIDE ===== -->
+    <div 
+        id="aide-modal" 
+        class="overlay-cache" 
+        role="dialog" 
+        aria-modal="true" 
+        aria-labelledby="aide-titre-h2"
+    >
+        <div class="aide-content">
+            <button 
+                class="close-aide" 
+                onclick="toggleAide()" 
+                type="button"
+                aria-label="Fermer l'aide"
+            >×</button>
+            <h2 id="aide-titre-h2" class="aide-titre">Comment ça marche ?</h2>
+
+            <ul class="liste-propre" role="list">
+                <li>
+                    <span class="titre-violet">Voter :</span> Envoie un message dans le chat sous cette forme : <code>!vote [Nom du vote]</code>
+                    <br><span class="exemple-p">Exemple : !vote Prisoners</span>
+                </li>
+                <li>
+                    <span class="titre-violet">La Sélection :</span> Doga lance la roue un certain nombre de fois. Le vote sélectionné peut être ajouté en finale ou retiré.
+                </li>
+                <li>
+                    <span class="titre-violet">Finalistes :</span> Les votes choisis s'affrontent dans la deuxième roue. Le dernier restant est le grand gagnant !
+                </li>
+            </ul>
+
+            <div class="aide-separator" role="separator"></div>
+            <p class="aide-footer">Développé pour <strong>DogadPrime</strong></p>
+        </div>
+    </div>
+
+    <!-- Classes utilitaires pour lecteurs d'écran -->
+    <style>
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0,0,0,0);
+            white-space: nowrap;
+            border: 0;
+        }
+    </style>
+
+    <!-- ===== BOUTON LOGS MOBILE ===== -->
+    <button 
+        id="btn-toggle-logs-mobile" 
+        type="button" 
+        aria-label="Voir les propositions du chat"
+        onclick="toggleLogsMobile()"
+    >💬 Propositions</button>
+
+    <script>
+        function toggleLogsMobile() {
+            const logs = document.getElementById('logs-container');
+            logs.classList.toggle('logs-mobile-visible');
+        }
+    </script>
+
+    <!-- ===== TOAST CONFIRMATION VIDER ===== -->
+    <div id="toast-confirm" class="toast-confirm-backdrop" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="toast-confirm-msg">
+        <div class="toast-confirm-card">
+            <p id="toast-confirm-msg" class="toast-confirm-msg"></p>
+            <div class="toast-confirm-btns">
+                <button id="toast-confirm-oui" class="toast-btn toast-btn-oui" type="button">✓ Confirmer</button>
+                <button id="toast-confirm-non" class="toast-btn toast-btn-non" type="button">✕ Annuler</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== MODALE CHOIX DOGA ===== -->
+    <div 
+        id="overlay-choix-doga" 
+        class="overlay-cache" 
+        role="dialog" 
+        aria-modal="true" 
+        aria-labelledby="titre-choix-doga"
+    >
+        <div class="choix-doga-card">
+            <div class="choix-doga-header">
+                <h2 id="titre-choix-doga">CHOIX DU STREAMER</h2>
+                <p>Sélectionnez le film que vous souhaitez ajouter en finale</p>
+            </div>
+
+            <div class="choix-doga-body">
+                <label for="select-film-doga" class="sr-only">Sélection du film</label>
+                <select id="select-film-doga" class="select-film-doga" aria-label="Choisir un film">
+                    <!-- Options remplies dynamiquement -->
+                </select>
+            </div>
+
+            <div class="choix-doga-actions">
+                <button id="btn-annuler-choix-doga" class="btn-action btn-annuler" type="button">
+                    ANNULER
+                </button>
+                <button id="btn-valider-choix-doga" class="btn-action btn-valider" type="button">
+                    VALIDER
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== MODALE VOTE COMMUNAUTAIRE ===== -->
+    <div 
+        id="overlay-vote-commu" 
+        class="overlay-cache" 
+        role="dialog" 
+        aria-modal="true" 
+        aria-labelledby="titre-vote-commu"
+    >
+        <div class="vote-commu-card">
+            <div class="vote-commu-header">
+                <h2 id="titre-vote-commu">SONDAGE COMMUNAUTAIRE</h2>
+                <p>Tape <strong>!sondage A</strong> ou <strong>!sondage B</strong> dans le chat — 1 vote par viewer</p>
+            </div>
+
+            <div class="vote-commu-body">
+                <div class="film-vote-container">
+                    <div class="film-vote film-gauche">
+                        <div class="film-vote-label">!sondage A</div>
+                        <div id="film-gauche-vote" class="film-vote-titre">Film 1</div>
+                        <div id="sondage-count-a" class="sondage-count">0 vote</div>
+                    </div>
+
+                    <div class="vote-separator">
+                        <span class="vote-ou">VS</span>
+                    </div>
+
+                    <div class="film-vote film-droite">
+                        <div class="film-vote-label">!sondage B</div>
+                        <div id="film-droite-vote" class="film-vote-titre">Film 2</div>
+                        <div id="sondage-count-b" class="sondage-count">0 vote</div>
+                    </div>
+                </div>
+
+                <div class="sondage-bar" role="progressbar" aria-label="Progression du sondage">
+                    <div id="sondage-bar-a" class="sondage-bar-a" style="width:50%"></div>
+                    <div id="sondage-bar-b" class="sondage-bar-b" style="width:50%"></div>
+                </div>
+            </div>
+
+            <div class="vote-commu-footer">
+                <div id="sondage-timer" class="sondage-timer">90s</div>
+                <button id="btn-stop-sondage" class="btn-action" type="button">Terminer maintenant</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/regenerator-runtime@0.14.1/runtime.min.js"></script>
+    <script src="src/tmi.min.js"></script>
+    <script type="module" src="src/config.js"></script>
+    <script type="module" src="src/twitch.js"></script>
+    <script type="module" src="src/modes/index.js"></script>
+
+    <!-- ===== FOND ANIMÉ PARTICULES ENRICHI ===== -->
+    <script>
+    (function() {
+        const canvas = document.getElementById('bg-canvas');
+        const ctx = canvas.getContext('2d');
+        let W, H;
+        let particles = [], shootingStars = [], glowOrbs = [];
+        const PARTICLE_COUNT = 25; // Réduit pour les perfs
+        const LINE_DIST = 100;
+        let frameCount = 0;
+        
+        // Limiter les FPS pour réduire les calculs CPU/GPU
+        let lastFrameTime = 0;
+        const targetFPS = 24;
+        const frameInterval = 1000 / targetFPS;
+
+        function resize() {
+            W = canvas.width = window.innerWidth;
+            H = canvas.height = window.innerHeight;
+        }
+        function rand(min, max) { return Math.random() * (max - min) + min; }
+
+        // === PARTICLES (étoiles connectées) ===
+        function initParticles() {
+            particles = [];
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                particles.push({
+                    x: rand(0, W), y: rand(0, H),
+                    vx: rand(-0.18, 0.18), vy: rand(-0.18, 0.18),
+                    r: rand(0.8, 2.2),
+                    alpha: rand(0.3, 0.85),
+                    // Some particles are amber (roue2)
+                    color: Math.random() > 0.75
+                        ? '240,165,0'
+                        : Math.random() > 0.5
+                            ? '145,71,255'
+                            : '191,148,255',
+                    twinklePhase: rand(0, Math.PI * 2),
+                    twinkleSpeed: rand(0.01, 0.04),
+                    depth: rand(0.3, 1)
+                });
+            }
+        }
+
+        // === SHOOTING STARS ===
+        function spawnShootingStar() {
+            const angle = rand(-35, -15) * Math.PI / 180;
+            const startX = rand(W * 0.1, W * 0.9);
+            const startY = rand(0, H * 0.4);
+            shootingStars.push({
+                x: startX, y: startY,
+                vx: Math.cos(angle) * rand(6, 14),
+                vy: Math.sin(angle) * rand(6, 14) + rand(2, 5),
+                life: 1,
+                decay: rand(0.016, 0.032),
+                length: rand(60, 140),
+                color: Math.random() > 0.6 ? '191,148,255' : '255,255,255'
+            });
+        }
+
+        // === GLOW ORBS (very subtle, slow drifting) ===
+        function initGlowOrbs() {
+            glowOrbs = [
+                { x: W * 0.2,  y: H * 0.3,  vx: 0.06, vy: 0.04, r: 200, color: '145,71,255',   alpha: 0.04 },
+                { x: W * 0.75, y: H * 0.65, vx: -0.05, vy: -0.03, r: 180, color: '240,165,0',  alpha: 0.03 },
+                { x: W * 0.5,  y: H * 0.15, vx: 0.04, vy: 0.06,  r: 150, color: '191,148,255', alpha: 0.035 }
+            ];
+        }
+
+        function drawGlowOrbs() {
+            for (const o of glowOrbs) {
+                const grad = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r);
+                grad.addColorStop(0, `rgba(${o.color},${o.alpha})`);
+                grad.addColorStop(1, 'transparent');
+                ctx.beginPath();
+                ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
+                ctx.fillStyle = grad;
+                ctx.fill();
+                o.x += o.vx; o.y += o.vy;
+                if (o.x < -o.r) o.x = W + o.r;
+                if (o.x > W + o.r) o.x = -o.r;
+                if (o.y < -o.r) o.y = H + o.r;
+                if (o.y > H + o.r) o.y = -o.r;
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, W, H);
+            frameCount++;
+
+            // Subtle glow orbs
+            drawGlowOrbs();
+
+            // Connecting lines
+            for (let i = 0; i < particles.length; i++) {
+                for (let j = i + 1; j < particles.length; j++) {
+                    const dx = particles[i].x - particles[j].x;
+                    const dy = particles[i].y - particles[j].y;
+                    const dist = Math.sqrt(dx*dx + dy*dy);
+                    if (dist < LINE_DIST) {
+                        const opacity = (1 - dist / LINE_DIST) * 0.14;
+                        const useAmber = particles[i].color === '240,165,0' || particles[j].color === '240,165,0';
+                        ctx.beginPath();
+                        ctx.strokeStyle = useAmber
+                            ? `rgba(240,165,0,${opacity * 0.7})`
+                            : `rgba(145,71,255,${opacity})`;
+                        ctx.lineWidth = 0.7;
+                        ctx.moveTo(particles[i].x, particles[i].y);
+                        ctx.lineTo(particles[j].x, particles[j].y);
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            // Particles with twinkle
+            for (const p of particles) {
+                p.twinklePhase += p.twinkleSpeed;
+                const twinkle = 0.7 + 0.3 * Math.sin(p.twinklePhase);
+                const r = p.r * (0.85 + 0.15 * Math.sin(p.twinklePhase * 0.7));
+
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(${p.color},${p.alpha * twinkle})`;
+                ctx.fill();
+
+                // Glow on brighter particles
+                if (p.alpha > 0.6 && r > 1.5) {
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, r * 2.5, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(${p.color},${p.alpha * 0.08 * twinkle})`;
+                    ctx.fill();
+                }
+
+                p.x += p.vx * p.depth;
+                p.y += p.vy * p.depth;
+                if (p.x < -10) p.x = W + 10;
+                if (p.x > W + 10) p.x = -10;
+                if (p.y < -10) p.y = H + 10;
+                if (p.y > H + 10) p.y = -10;
+            }
+
+            // Shooting stars
+            if (frameCount % 280 === 0 && Math.random() > 0.35) spawnShootingStar();
+
+            for (let i = shootingStars.length - 1; i >= 0; i--) {
+                const s = shootingStars[i];
+                const alpha = s.life * 0.9;
+
+                const tailLen = s.length * s.life;
+                const grad = ctx.createLinearGradient(
+                    s.x - s.vx / Math.abs(s.vx) * tailLen,
+                    s.y - s.vy / Math.abs(s.vy) * tailLen,
+                    s.x, s.y
+                );
+                grad.addColorStop(0, `rgba(${s.color},0)`);
+                grad.addColorStop(0.7, `rgba(${s.color},${alpha * 0.5})`);
+                grad.addColorStop(1, `rgba(${s.color},${alpha})`);
+
+                ctx.beginPath();
+                ctx.strokeStyle = grad;
+                ctx.lineWidth = 1.5 * s.life;
+                ctx.moveTo(s.x - (s.vx / Math.abs(s.vx || 1)) * tailLen,
+                           s.y - (s.vy / Math.abs(s.vy || 1)) * tailLen);
+                ctx.lineTo(s.x, s.y);
+                ctx.stroke();
+
+                // Head glow
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, 1.5 * s.life, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(${s.color},${alpha})`;
+                ctx.fill();
+
+                s.x += s.vx; s.y += s.vy;
+                s.life -= s.decay;
+                if (s.life <= 0) shootingStars.splice(i, 1);
+            }
+        }
+
+        function drawLoop(timestamp) {
+            requestAnimationFrame(drawLoop);
+            if (timestamp - lastFrameTime < frameInterval) return;
+            lastFrameTime = timestamp;
+            draw();
+        }
+
+        window.addEventListener('resize', () => { resize(); initParticles(); initGlowOrbs(); });
+        resize();
+        initParticles();
+        initGlowOrbs();
+        requestAnimationFrame(drawLoop);
+    })();
+    </script>
+
+    <!-- ===== PLAYLIST JS — waveform + liste ===== -->
+    <script>
+    (function() {
+        const waveform = document.getElementById('lecteur-waveform');
+        const playlistEl = document.getElementById('lecteur-playlist');
+        const btnPlay = document.getElementById('btn-play');
+        const btnPrev = document.getElementById('btn-prev');
+        const btnNext = document.getElementById('btn-next');
+
+        // Active le waveform quand en lecture
+        function updateWaveform(isPlaying) {
+            if (!waveform) return;
+            waveform.classList.toggle('playing', isPlaying);
+        }
+
+        // Observer le bouton play pour détecter l'état
+        if (btnPlay) {
+            const observer = new MutationObserver(() => {
+                const pressed = btnPlay.getAttribute('aria-pressed') === 'true';
+                updateWaveform(pressed);
+            });
+            observer.observe(btnPlay, { attributes: true, attributeFilter: ['aria-pressed'] });
+        }
+
+        // Construction de la playlist à partir de la liste window.PLAYLIST si elle existe
+        function buildPlaylist() {
+            if (!playlistEl) return;
+            const playlist = window.PLAYLIST || window.playlist || [];
+            if (!playlist || playlist.length === 0) {
+                playlistEl.style.display = 'none';
+                return;
+            }
+            playlistEl.innerHTML = '';
+            playlist.forEach((track, i) => {
+                const item = document.createElement('div');
+                item.className = 'playlist-item';
+                item.setAttribute('role', 'listitem');
+                item.dataset.index = i;
+                item.innerHTML = `
+                    <span class="playlist-num">${i + 1}</span>
+                    <span class="playlist-eq" aria-hidden="true">
+                        <span class="eq-bar"></span>
+                        <span class="eq-bar"></span>
+                        <span class="eq-bar"></span>
+                    </span>
+                    <span class="playlist-title">${track.nom || track.name || track.titre || 'Piste ' + (i+1)}</span>
+                    <span class="playlist-dur">${track.duree || track.duration || ''}</span>
+                `;
+                item.addEventListener('click', () => {
+                    if (typeof window.jouerPiste === 'function') window.jouerPiste(i);
+                    else if (typeof window.playTrack === 'function') window.playTrack(i);
+                });
+                playlistEl.appendChild(item);
+            });
+        }
+
+        // Met à jour l'item actif dans la playlist
+        window.updatePlaylistActive = function(index) {
+            if (!playlistEl) return;
+            playlistEl.querySelectorAll('.playlist-item').forEach((el, i) => {
+                el.classList.toggle('active', i === index);
+            });
+        };
+
+        // Initialisation différée (le lecteur principal peut se charger après)
+        setTimeout(buildPlaylist, 800);
+        document.addEventListener('playlistLoaded', buildPlaylist);
+    })();
+    </script>
+
+    <!-- ===== FOOTER ===== -->
+    <footer id="site-footer" aria-label="Crédits">
+        <span class="footer-brand">Le Code des Pirates</span>
+        <span class="footer-sep">·</span>
+        <span class="footer-credit">Développé pour <strong>DogadPrime</strong></span>
+    </footer>
+
+</body>
+</html>
